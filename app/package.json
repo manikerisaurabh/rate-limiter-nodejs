@@ -1,0 +1,16 @@
+{
+  "name": "rate-limiter-nodejs",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["rate-limiter", "redis", "nodejs", "distributed", "system-design"],
+  "author": "",
+  "license": "ISC",
+  "description": "Distributed sliding-window rate limiter: 3 Node servers + Nginx + Redis",
+  "dependencies": {
+    "express": "^5.2.1",
+    "ioredis": "^5.11.1"
+  }
+}

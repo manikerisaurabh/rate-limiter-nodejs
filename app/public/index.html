@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Distributed Rate Limiter — Redis + Node.js</title>
+<style>
+    :root {
+        --bg: #0d1117;
+        --panel: #161b22;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --green: #2ea043;
+        --red: #f85149;
+        --accent: #58a6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        display: flex;
+        justify-content: center;
+        padding: 32px 16px;
+    }
+    .wrap { width: 100%; max-width: 760px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    button {
+        background: var(--accent);
+        color: #0d1117;
+        border: 0;
+        padding: 10px 18px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 14px;
+        cursor: pointer;
+    }
+    button.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+    button:active { transform: translateY(1px); }
+    .stats { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stat {
+        flex: 1; min-width: 120px;
+        background: var(--panel); border: 1px solid var(--border);
+        border-radius: 10px; padding: 14px;
+    }
+    .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+    .stat .value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .ok { color: var(--green); }
+    .blocked { color: var(--red); }
+    #log {
+        background: var(--panel); border: 1px solid var(--border);
+        border-radius: 10px; padding: 8px; max-height: 720px; overflow-y: auto;
+        font-family: "Cascadia Code", Consolas, monospace; font-size: 13px;
+    }
+    .row {
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px 10px; border-radius: 6px; margin-bottom: 4px;
+    }
+    .row.ok-row { background: rgba(46,160,67,.12); }
+    .row.blocked-row { background: rgba(248,81,73,.12); }
+    .badge {
+        font-weight: 700; min-width: 56px; text-align: center;
+        padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    }
+    .badge.ok { background: var(--green); color: #fff; }
+    .badge.blocked { background: var(--red); color: #fff; }
+    .server { color: var(--accent); font-weight: 600; }
+    .meta { color: var(--muted); margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <h1>🚦 Distributed Rate Limiter</h1>
+    <p class="sub">3 Node.js servers behind Nginx, sharing one limit via Redis. Try to break it.</p>
+
+    <div class="controls">
+        <button onclick="send(1)">Send 1 request</button>
+        <button class="secondary" onclick="send(20)">Flood (20 requests)</button>
+        <button class="secondary" onclick="reset()">Clear log</button>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><div class="label">Allowed (200)</div><div class="value ok" id="okCount">0</div></div>
+        <div class="stat"><div class="label">Blocked (429)</div><div class="value blocked" id="blockedCount">0</div></div>
+        <div class="stat"><div class="label">Servers hit</div><div class="value" id="serverCount">0</div></div>
+    </div>
+
+    <div id="log"></div>
+</div>
+
+<script>
+    let ok = 0, blocked = 0;
+    const servers = new Set();
+    const log = document.getElementById("log");
+
+    function render() {
+        document.getElementById("okCount").textContent = ok;
+        document.getElementById("blockedCount").textContent = blocked;
+        document.getElementById("serverCount").textContent = servers.size;
+    }
+
+    function reset() {
+        ok = 0; blocked = 0; servers.clear(); log.innerHTML = ""; render();
+    }
+
+    async function one() {
+        try {
+            const res = await fetch("/api", { headers: { "x-user-id": "demo-user" } });
+            const body = await res.json();
+            const remaining = res.headers.get("X-RateLimit-Remaining");
+            const allowed = res.status === 200;
+            if (allowed) { ok++; } else { blocked++; }
+            if (body.server) servers.add(body.server);
+
+            const row = document.createElement("div");
+            row.className = "row " + (allowed ? "ok-row" : "blocked-row");
+            row.innerHTML =
+                '<span class="badge ' + (allowed ? "ok" : "blocked") + '">' + res.status + '</span>' +
+                '<span>handled by <span class="server">' + (body.server || "?").slice(0, 12) + '</span></span>' +
+                '<span class="meta">remaining: ' + (remaining ?? "-") + '</span>';
+            log.appendChild(row);
+            render();
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function send(n) {
+        for (let i = 0; i < n; i++) { await one(); }
+    }
+
+    // Allow ?auto=N to auto-run a flood on load (used for automated screenshots).
+    const auto = new URLSearchParams(location.search).get("auto");
+    if (auto) { send(Number(auto)); }
+</script>
+</body>
+</html>

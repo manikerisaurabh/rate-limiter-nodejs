@@ -1,0 +1,56 @@
+services:
+    redis:
+        image: redis:7-alpine
+        container_name: rl-redis
+        ports:
+            - "6379:6379"
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+
+    app1:
+        build: ./app
+        hostname: app1
+        environment:
+            - HOSTNAME=app1
+            - RATE_MAX_REQUESTS=10
+            - RATE_WINDOW_SECONDS=60
+        depends_on:
+            redis:
+                condition: service_healthy
+
+    app2:
+        build: ./app
+        hostname: app2
+        environment:
+            - HOSTNAME=app2
+            - RATE_MAX_REQUESTS=10
+            - RATE_WINDOW_SECONDS=60
+        depends_on:
+            redis:
+                condition: service_healthy
+
+    app3:
+        build: ./app
+        hostname: app3
+        environment:
+            - HOSTNAME=app3
+            - RATE_MAX_REQUESTS=10
+            - RATE_WINDOW_SECONDS=60
+        depends_on:
+            redis:
+                condition: service_healthy
+
+    nginx:
+        image: nginx:latest
+        container_name: rl-nginx
+        ports:
+            - "8090:80"
+        volumes:
+            - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+        depends_on:
+            - app1
+            - app2
+            - app3
